@@ -3,7 +3,7 @@
 Turn your whole Mac screen into a glowing 1990s CRT monitor. 11 channels, a Liquid Glass
 remote you swipe and twist, and a screensaver that (eventually) hits the corner.
 
-**Download:** https://crt-for-mac.vercel.app · macOS 26 Tahoe or later · Apple Silicon & Intel
+**Download:** https://crt.sudham.xyz · macOS 26 Tahoe or later · Apple Silicon & Intel
 
 ## Channels
 
