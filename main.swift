@@ -281,6 +281,7 @@ fragment float4 feffect(VOut in [[stage_in]],
         // No geometric warp here: the picture must stay aligned with the real
         // pointer. The tube look comes from rounded corners + vignette in finish().
         float2 c = iuv * 2.0 - 1.0;
+        if (u.pad > 0.5) c *= 1.0 + pp.curve * float2(c.y * c.y, c.x * c.x);   // optional curved glass
         c += u.degauss * 0.02 * float2(sin(c.y * 9.0 + u.time * 25.0), sin(c.x * 7.0 + u.time * 21.0));
         float2 uv = c * 0.5 + 0.5;
         if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return float4(0, 0, 0, 1);
@@ -439,6 +440,7 @@ final class Store: ObservableObject {
     @Published var curvature: Bool { didSet { d.set(curvature, forKey: "curvature") } }
     @Published var afterglow: Bool { didSet { d.set(afterglow, forKey: "afterglow") } }
     @Published var ripples: Bool { didSet { d.set(ripples, forKey: "ripples") } }
+    @Published var warp: Bool { didSet { d.set(warp, forKey: "warp") } }
     @Published var batterySaver: Bool { didSet { d.set(batterySaver, forKey: "batterySaver") } }
     @Published var saverMinutes: Int { didSet { d.set(saverMinutes, forKey: "saverMinutes") } }
     @Published var problem: String?
@@ -456,6 +458,7 @@ final class Store: ObservableObject {
         curvature = d.object(forKey: "curvature") as? Bool ?? true
         afterglow = d.object(forKey: "afterglow") as? Bool ?? true
         ripples = d.object(forKey: "ripples") as? Bool ?? true
+        warp = d.object(forKey: "warp") as? Bool ?? false
         batterySaver = d.object(forKey: "batterySaver") as? Bool ?? true
         saverMinutes = d.object(forKey: "saverMinutes") as? Int ?? 0
     }
@@ -1037,6 +1040,7 @@ let remoteTint = Color(red: 0.02, green: 0.26, blue: 0.13)
 
 struct RemoteView: View {
     @ObservedObject var s = Store.shared
+    @State var curveHover = false
     var body: some View {
         VStack(spacing: 16) {
             HStack(spacing: 14) {
@@ -1058,6 +1062,8 @@ struct RemoteView: View {
 
             HStack(spacing: 4) {
                 RemoteKey(icon: "drop.fill", caption: "RIPPLE", on: s.ripples) { s.ripples.toggle() }
+                RemoteKey(icon: "tv", caption: "CURVE", on: s.warp, tint: .orange) { s.warp.toggle() }
+                    .onHover { h in withAnimation(.snappy) { curveHover = h } }
                 RemoteKey(icon: "square.grid.3x3.fill", caption: "WALL", on: s.wallActive) { App.shared.toggleWall() }
                 RemoteKey(icon: "sparkles.tv", caption: "SAVER", on: s.saverActive) { App.shared.setSaver(!s.saverActive) }
                 RemoteKey(icon: "tornado", caption: "DEGAUSS") { App.shared.degauss() }
@@ -1065,6 +1071,13 @@ struct RemoteView: View {
                           on: s.recording, tint: .red) { App.shared.toggleRecording() }
             }
 
+            if curveHover {
+                Label("Curves the picture like real glass. Because CRT draws over your screen, your pointer won't line up with what you see near the edges.",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .font(.system(size: 11)).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .transition(.opacity)
+            }
             if let p = s.problem {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
@@ -1086,6 +1099,7 @@ struct RemoteView: View {
         .environment(\.colorScheme, .dark)
         .glassEffect(.regular.tint(remoteTint.opacity(0.55)), in: RoundedRectangle(cornerRadius: 32))
         .onChange(of: s.problem) { App.shared.remote.resizeSoon() }
+        .onChange(of: curveHover) { App.shared.remote.resizeSoon() }
         .onChange(of: s.gpuLevel) { App.shared.remote.resizeSoon() }
     }
 }
@@ -1386,6 +1400,7 @@ final class App: NSObject, NSApplicationDelegate {
         var u = U()
         u.time = Float(now - App.startTime)
         u.mode = Int32(store.mode)
+        u.pad = store.warp ? 1 : 0
         // Phosphor afterglow: long trails on the mono-phosphor channels, a light smear elsewhere.
         u.decay = [1, 2].contains(store.mode) ? 0.94 : store.mode == 6 ? 0.92 : store.mode == 8 ? 0.6 : 0.84
         u.saver = saverLevel
@@ -1469,7 +1484,9 @@ final class App: NSObject, NSApplicationDelegate {
         dnc.addObserver(forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in self?.setAsleep(false) }
 
         NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            guard let self, self.store.ripples, !self.screens.isEmpty else { return }
+            guard let self else { return }
+            if self.remote.visible && !self.remote.panel.frame.contains(NSEvent.mouseLocation) { self.remote.hide() }
+            guard self.store.ripples, !self.screens.isEmpty else { return }
             let now = CACurrentMediaTime()
             self.rippleList.append((NSEvent.mouseLocation, now))
             self.rippleList.removeAll { now - $0.t > 1.6 }

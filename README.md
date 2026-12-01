@@ -25,6 +25,8 @@ Keys (⌃⌥⌘): **C** power · **M** next channel · **W** TV wall · **S** sc
 
 Right-click the Dock icon for the screensaver timer and battery saver.
 
+**Curve** (off by default) bends the picture like real glass. CRT draws over your screen and clicks go to the real, flat position, so with Curve on your pointer won't line up near the edges.
+
 ## Privacy
 
 CRT is one Swift file you can read in a few minutes: [`main.swift`](main.swift).
